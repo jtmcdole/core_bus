@@ -1,5 +1,3 @@
-# core_bus
-
 ## 1.0.1
 
 * Make default constructor for `Event` private. Non-breaking because you cannot
