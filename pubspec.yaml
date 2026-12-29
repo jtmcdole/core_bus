@@ -1,6 +1,6 @@
 name: core_bus
 description: A lightweight, type-safe Event Bus for Dart with optional event replaying. Decouples asynchronous code with minimal overhead.
-version: 1.0.1
+version: 1.0.2
 homepage: https://github.com/jtmcdole/core_bus
 repository: https://github.com/jtmcdole/core_bus
 issue_tracker: https://github.com/jtmcdole/core_bus/issues
