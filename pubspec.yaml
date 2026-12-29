@@ -3,10 +3,20 @@ description: A lightweight, type-safe Event Bus for Dart with optional event rep
 version: 1.0.1
 homepage: https://github.com/jtmcdole/core_bus
 repository: https://github.com/jtmcdole/core_bus
+issue_tracker: https://github.com/jtmcdole/core_bus/issues
 
 environment:
   sdk: '>=3.10.0 <4.0.0'
 
 dev_dependencies:
   lints: ^6.1.0
+  melos: ^8.0.0
   test: ^1.29.0
+
+melos:
+  useRootAsPackage: true
+  command:
+    version:
+      branch: main
+      linkToCommits: true
+      workspaceChangelog: false
