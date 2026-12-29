@@ -9,60 +9,25 @@ final class _SingleReplayEvent<T> extends _ReplayEvent<T> {
 
   @override
   void post(EventBus bus, T event) {
-    // Notify active listeners.
-    final set = bus._listeners[this] ?? const {};
-
-    final wasPosting = bus._isPosting;
-    bus._isPosting = true;
-
-    try {
-      for (final callback in set) {
-        (callback as EventCallback<T>)(event);
-      }
-    } finally {
-      if (!wasPosting) {
-        bus._isPosting = false;
-        if (bus._pendingRemovals.isNotEmpty) {
-          for (final removal in bus._pendingRemovals) {
-            (removal.$1 as Event<T>).removeListener(
-              bus,
-              removal.$2 as EventCallback<T>,
-            );
-          }
-          bus._pendingRemovals.clear();
-        }
-      }
-    }
-
-    // Cache the value.
-    final list = (bus._replays[this] ??= <T>[]) as List<T>;
-    if (list.isEmpty) {
-      list.add(event);
+    final list = bus._replays[this] as List<T>?;
+    if (list == null) {
+      bus._replays[this] = List<T>.filled(1, event, growable: false);
     } else {
       list[0] = event;
     }
+
+    _notify(bus, event);
   }
 
   @override
-  void addListener(EventBus bus, EventCallback<T> callback) {
-    super.addListener(bus, callback);
-  }
-
-  @override
-  T? lastEvent(EventBus bus) {
-    final list = bus._replays[this] as List<T>?;
-    if (list != null && list.isNotEmpty) return list[0];
-    return null;
-  }
+  T? lastEvent(EventBus bus) => (bus._replays[this] as List<T>?)?.first;
 
   @override
   bool hasLastEvent(EventBus bus) => bus._replays.containsKey(this);
 
   @override
-  Iterable<T> events(EventBus bus) {
-    final list = bus._replays[this] as List<T>?;
-    return list ?? const [];
-  }
+  Iterable<T> events(EventBus bus) =>
+      bus._replays[this] as List<T>? ?? const [];
 }
 
 /// An [Event] implementation that caches and replays multiple recent values
@@ -71,68 +36,43 @@ final class _ReplayEvent<T> extends Event<T> {
   /// The maximum number of events to cache and replay.
   final int limit;
 
-  const _ReplayEvent({required super.name, this.limit = 1}) : super._();
+  const _ReplayEvent({required super.name, this.limit = 1})
+    : assert(limit > 0, 'limit must be positive'),
+      super._();
 
   @override
   void post(EventBus bus, T event) {
-    // Notify active listeners.
-    final set = bus._listeners[this] ?? const {};
-
-    final wasPosting = bus._isPosting;
-    bus._isPosting = true;
-
-    try {
-      for (final callback in set) {
-        (callback as EventCallback<T>)(event);
-      }
-    } finally {
-      if (!wasPosting) {
-        bus._isPosting = false;
-        if (bus._pendingRemovals.isNotEmpty) {
-          for (final removal in bus._pendingRemovals) {
-            (removal.$1 as Event<T>).removeListener(
-              bus,
-              removal.$2 as EventCallback<T>,
-            );
-          }
-          bus._pendingRemovals.clear();
-        }
+    if (limit > 0) {
+      final queue = (bus._replays[this] ??= Queue<T>()) as Queue<T>;
+      queue.addLast(event);
+      if (queue.length > limit) {
+        queue.removeFirst();
       }
     }
 
-    // Update the cache queue.
-    final queue = (bus._replays[this] ??= Queue<T>()) as Queue<T>;
-    queue.addLast(event);
-    if (queue.length > limit) {
-      queue.removeFirst();
-    }
+    _notify(bus, event);
   }
 
   @override
   void addListener(EventBus bus, EventCallback<T> callback) {
-    final set = bus._listeners[this] ??= <Function>{};
-    set.add(callback);
+    if (!_registerListener(bus, callback)) return;
 
-    // Replay cached values to the new listener immediately.
-    final queue = bus._replays[this] ?? const [];
-    for (final event in queue) {
-      callback(event as T);
-    }
-  }
+    final cached = bus._replays[this];
+    if (cached == null || cached.isEmpty) return;
 
-  @override
-  void removeListener(EventBus bus, EventCallback<T> callback) {
-    if (bus._isPosting) {
-      bus._pendingRemovals.add((this, callback));
-      return;
-    }
-
-    final set = bus._listeners[this];
-    if (set != null) {
-      set.remove(callback);
-      if (set.isEmpty) {
-        bus._listeners.remove(this);
+    final resetEpoch = bus._resetEpoch;
+    final closeEpoch = bus._closeEpochFor(this);
+    bus._dispatchDepth++;
+    try {
+      for (final value in [...cached]) {
+        if (bus._isTeardownTriggered(this, resetEpoch, closeEpoch) ||
+            !(bus._listeners[this]?.contains(callback) ?? false)) {
+          break;
+        }
+        callback(value as T);
       }
+    } finally {
+      bus._exitDispatch();
     }
   }
 
