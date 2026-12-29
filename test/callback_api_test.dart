@@ -112,6 +112,53 @@ void main() {
       },
     );
 
+    test(
+      'ring buffer handles limit: 1, partial fill, wrap-around, and nulls',
+      () {
+        const Event<int> one = .replays(name: 'limit_one', limit: 1);
+        expect(one.lastEvent(bus), isNull);
+        expect(one.events(bus), isEmpty);
+
+        one.post(bus, 10);
+        expect(one.lastEvent(bus), 10);
+        expect([...one.events(bus)], [10]);
+
+        one.post(bus, 20);
+        expect(one.lastEvent(bus), 20);
+        expect([...one.events(bus)], [20]);
+        final oneSeen = <int>[];
+        one.addListener(bus, oneSeen.add);
+        expect(oneSeen, [20]);
+
+        const Event<String?> partial = .replays(name: 'partial_null', limit: 3);
+        partial.post(bus, null);
+        partial.post(bus, 'b');
+        expect(partial.events(bus).length, 2);
+        expect(partial.events(bus).isEmpty, isFalse);
+        expect(partial.events(bus).isNotEmpty, isTrue);
+        expect(partial.lastEvent(bus), 'b');
+        expect([...partial.events(bus)], [null, 'b']);
+
+        final partialSeen = <String?>[];
+        partial.addListener(bus, partialSeen.add);
+        expect(partialSeen, [null, 'b']);
+
+        // Fill to exact capacity (_next wraps to 0) then wrap twice.
+        partial.post(bus, 'c');
+        expect(partial.lastEvent(bus), 'c');
+        expect([...partial.events(bus)], [null, 'b', 'c']);
+
+        partial.post(bus, 'd');
+        partial.post(bus, null);
+        expect(partial.lastEvent(bus), isNull);
+        expect([...partial.events(bus)], ['c', 'd', null]);
+
+        final wrappedSeen = <String?>[];
+        partial.addListener(bus, wrappedSeen.add);
+        expect(wrappedSeen, ['c', 'd', null]);
+      },
+    );
+
     test('Event.replays rejects non-positive limit via assertion', () {
       expect(
         () => Event<int>.replays(name: 'zero', limit: 0),
@@ -127,6 +174,10 @@ void main() {
       const Event<String> a = .broadcast(name: 'same');
       const b = Event<String>.broadcast(name: 'same');
       expect(identical(a, b), isTrue);
+
+      const Event<int> r1 = .replay(name: 'same_replay');
+      const Event<int> r2 = .replays(name: 'same_replay', limit: 1);
+      expect(identical(r1, r2), isTrue);
 
       // ignore: prefer_const_constructors
       final nonConst1 = Event<String>.broadcast(name: 'same');
