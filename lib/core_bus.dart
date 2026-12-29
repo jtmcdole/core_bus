@@ -12,7 +12,6 @@
 library;
 
 import 'dart:async';
-import 'dart:collection';
 
 part 'src/broadcast_event.dart';
 part 'src/replay_event.dart';
@@ -43,7 +42,7 @@ final class EventBus {
   // Note to future self: `Function` used to get around Dart generic invariance.
   final _listeners = <Event<Object?>, Set<Function>>{};
 
-  final _replays = <Event<Object?>, Iterable<Object?>>{};
+  final _replays = <Event<Object?>, _RingBuffer<Object?>>{};
 
   final _controllers = <Event<Object?>, Set<StreamController<Object?>>>{};
 
@@ -182,7 +181,7 @@ sealed class Event<T> {
   /// even if it was posted before they subscribed.
   ///
   /// [name] must be provided for identification.
-  const factory Event.replay({required String name}) = _SingleReplayEvent<T>;
+  const factory Event.replay({required String name}) = _ReplayEvent<T>;
 
   /// Creates a caching event that replays multiple recent values.
   ///
@@ -215,6 +214,10 @@ sealed class Event<T> {
   void removeListener(EventBus bus, EventCallback<T> callback) {
     final set = bus._listeners[this];
     if (set == null || !set.contains(callback)) return;
+
+    if (bus._isDispatching) {
+      bus._teardownCounter++;
+    }
 
     if (set.length == 1) {
       bus._listeners.remove(this);
@@ -387,8 +390,8 @@ final class _ReplayBroadcastStream<T> extends Stream<T> {
     void Function()? onDone,
     bool? cancelOnError,
   }) {
-    final cached = [..._event.events(_bus)];
-    if (cached.isEmpty) {
+    final buffer = _bus._replays[_event] as _RingBuffer<T>?;
+    if (buffer == null) {
       return _controller.stream.listen(
         onData,
         onError: onError,
@@ -396,6 +399,7 @@ final class _ReplayBroadcastStream<T> extends Stream<T> {
         cancelOnError: cancelOnError,
       );
     }
+    final cached = buffer.snapshot();
 
     final resetEpoch = _bus._resetEpoch;
     final closeEpoch = _bus._closeEpochFor(_event);

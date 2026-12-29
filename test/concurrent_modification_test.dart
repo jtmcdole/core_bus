@@ -213,6 +213,23 @@ void main() {
       expect(replays.events(bus), [1, 2, 3]);
     });
 
+    test('self-removal during replay addListener stops remaining replays', () {
+      const Event<int> replays = .replays(name: 'self_remove_replay', limit: 3);
+      replays.post(bus, 1);
+      replays.post(bus, 2);
+      replays.post(bus, 3);
+
+      final seen = <int>[];
+      void listener(int value) {
+        seen.add(value);
+        replays.removeListener(bus, listener);
+      }
+
+      replays.addListener(bus, listener);
+      expect(seen, [1]);
+      expect(bus.hasListenerFor(replays), isFalse);
+    });
+
     test(
       'bus.reset() inside listener stops remaining callbacks and stream adds',
       () async {
