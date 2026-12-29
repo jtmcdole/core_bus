@@ -5,7 +5,10 @@ import 'package:test/test.dart';
 
 void main() {
   test('example compiles and runs', () async {
-    final result = await Process.run('dart', ['run', 'example/main.dart']);
+    final result = await Process.run(Platform.resolvedExecutable, [
+      'run',
+      'example/main.dart',
+    ]);
     if (result.exitCode != 0) {
       print('STDOUT: ${result.stdout}');
       print('STDERR: ${result.stderr}');
@@ -14,7 +17,7 @@ void main() {
     expect(result.exitCode, 0, reason: 'Example should run successfully');
 
     expect(
-      LineSplitter.split(result.stdout),
+      LineSplitter.split(result.stdout as String),
       containsAllInOrder([
         '--- 1. Broadcast Event ---',
         'Listener 1 saw: System Booting',

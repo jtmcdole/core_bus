@@ -1,12 +1,13 @@
 import 'dart:async';
+
 import 'package:core_bus/core_bus.dart';
 
-const int iterations = 1000000;
-const int listenerCount = 5;
+const iterations = 1_000_000;
+const listenerCount = 5;
 
-void main() async {
+Future<void> main() async {
   final bus = EventBus();
-  const event = Event<int>.broadcast(name: 'benchmark');
+  const Event<int> event = .broadcast(name: 'benchmark');
 
   print(
     'Starting benchmark with $iterations iterations and $listenerCount listeners...',
@@ -14,11 +15,11 @@ void main() async {
 
   // --- Benchmark Callback API ---
   final stopwatchCallback = Stopwatch()..start();
-  int callbackCount = 0;
+  var callbackCount = 0;
 
   final callbacks = <void Function(int)>[];
-  for (int i = 0; i < listenerCount; i++) {
-    void listener(int data) {
+  for (var i = 0; i < listenerCount; i++) {
+    void listener(int _) {
       callbackCount++;
     }
 
@@ -26,7 +27,7 @@ void main() async {
     event.addListener(bus, listener);
   }
 
-  for (int i = 0; i < iterations; i++) {
+  for (var i = 0; i < iterations; i++) {
     event.post(bus, i);
   }
 
@@ -46,18 +47,18 @@ void main() async {
   // Using sync: true because callbacks are naturally sync,
   // and we want a fair comparison of distribution overhead.
   final stopwatchStream = Stopwatch()..start();
-  int streamCount = 0;
+  var streamCount = 0;
 
-  final subs = <StreamSubscription>[];
-  for (int i = 0; i < listenerCount; i++) {
+  final subs = <StreamSubscription<int>>[];
+  for (var i = 0; i < listenerCount; i++) {
     subs.add(
-      event.on(bus, sync: true).listen((data) {
+      event.on(bus, sync: true).listen((_) {
         streamCount++;
       }),
     );
   }
 
-  for (int i = 0; i < iterations; i++) {
+  for (var i = 0; i < iterations; i++) {
     event.post(bus, i);
   }
 
